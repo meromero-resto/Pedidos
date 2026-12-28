@@ -177,7 +177,7 @@ function vFiados(){
 }
 function vCaja(){
  const s=t=>S.ventas.filter(v=>!t||v.t===t).reduce((a,v)=>a+v.total,0);
- return `<h2>Hoy ${hoy()}</h2><p class="total">${sol(s())}</p><p>Yape: ${sol(s('Yape'))}<br>Efectivo: ${sol(s('Efectivo'))}</p>`+S.ventas.map(v=>`<div class="row"><span>${esc(v.lugar)} · ${esc(v.h)} · ${esc(v.t)}<br><span class="mut">${esc(v.mozo)}: ${esc(v.det)}</span></span><b>${sol(v.total)}</b></div>`).join('');
+ return `<h2>Hoy ${hoy()}</h2><p class="total">${sol(s())}</p><p>Yape: ${sol(s('Yape'))}<br>Efectivo: ${sol(s('Efectivo'))}</p>`+S.ventas.map(v=>`<div class="row"><span>${esc(v.lugar)} · ${esc(v.h)} · ${esc(v.t)}<br><span class="mut">${esc(v.mozo)}: ${esc(v.det)}</span></span><b>${sol(v.total)}</b></div><div class="acts"><button data-a="borrar" data-v="${v.id}">${ask==='borrar:'+v.id?'Confirmar borrado':'Borrar venta'}</button></div>`).join('');
 }
 function vCarta(){
  const c=S.carta,ls=l=>l.map(q=>q.n+', '+q.p).join('\n');
@@ -259,9 +259,16 @@ async function accion(a,v,prev){
   await runTransaction(db,async tx=>{
    const ref=doc(db,'fiados',id),s=await tx.get(ref);if(!s.exists())throw err('Ese fiado ya fue cobrado.');
    const f=s.data();
-   tx.set(doc(collection(db,'ventas')),{total:f.total,det:f.det,d:hoy(),h:hora(),t,lugar:'Fiado: '+f.n,mozo:yo.nombre,creado:Date.now()});
+   tx.set(doc(collection(db,'ventas')),{total:f.total,det:f.det,d:hoy(),h:hora(),t,lugar:'Fiado: '+f.n,fiado:f,mozo:yo.nombre,creado:Date.now()});
    tx.delete(ref)});
   aviso('Pago registrado');return}
+ if(a==='borrar'){
+  if(prev!=='borrar:'+v){ask='borrar:'+v;return}
+  await runTransaction(db,async tx=>{
+   const ref=doc(db,'ventas',v),s=await tx.get(ref);if(!s.exists())return;
+   const f=s.data().fiado;if(f)tx.set(doc(collection(db,'fiados')),f);
+   tx.delete(ref)});
+  aviso('Venta borrada');return}
  if(a==='ago')return runTransaction(db,async tx=>{
   const ref=doc(db,'config','agot'),s=await tx.get(ref);
   const l=s.exists()&&s.data().d===hoy()?[...s.data().l]:[],k=l.indexOf(v);
