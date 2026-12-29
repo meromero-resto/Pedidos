@@ -55,7 +55,7 @@ const firebaseConfig = {
 const DOM='@meromero.app', ADMIN='admin'+DOM;
 const app=initializeApp(firebaseConfig), auth=getAuth(app), db=getFirestore(app);
 
-const DEF={entradas:['Papa a la huancaína','Sopa del día','Ensalada'],fondos:['Lomo saltado','Ají de gallina','Arroz con pollo'],promos:['Promoción del día'],guarn:['Yuca','Papa','Camote'],pm:11,pp:15,pe:4,rec:1,platos:[],bebidas:[{n:'Chicha (vaso)',p:3},{n:'Inca Kola',p:4}]};
+const DEF={entradas:['Papa a la huancaína','Sopa del día','Ensalada'],fondos:['Lomo saltado','Ají de gallina','Arroz con pollo'],promos:['Promoción del día'],guarn:['Yuca','Papa','Camote'],pm:11,ps:10,pp:15,pe:4,rec:1,platos:[],bebidas:[{n:'Chicha (vaso)',p:3},{n:'Inca Kola',p:4}]};
 const $=document.getElementById('app'), av=document.getElementById('aviso');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sol=n=>'S/ '+Number(n).toFixed(2);
@@ -81,7 +81,7 @@ const esMozo=()=>yo.rol==='mozo'||yo.rol==='admin';
 function escuchar(){
  const oir=(ref,fn)=>subs.push(onSnapshot(ref,fn,e=>{console.error(e);aviso('Se perdió la conexión con los datos. Recarga la página.')}));
  const lista=s=>s.docs.map(d=>({id:d.id,...d.data()}));
- oir(doc(db,'config','carta'),d=>{S.carta=d.exists()?d.data():DEF;sel={};pintar()});
+ oir(doc(db,'config','carta'),d=>{S.carta=d.exists()?{...DEF,...d.data()}:DEF;sel={};pintar()});
  oir(doc(db,'config','agot'),d=>{S.agot=d.exists()?d.data():{d:'',l:[]};pintar()});
  oir(query(collection(db,'comandas'),where('estado','in',['pendiente','listo'])),s=>{
   S.com=lista(s).sort((a,b)=>a.creado-b.creado);
@@ -146,7 +146,7 @@ function vMesas(){
  const fila=(n,p,a,i,t)=>`<div class="row"><span>${esc(n)} <span class="mut">${sol(p)}</span></span><button class="pri" data-a="${a}" data-v="${i}" aria-label="Agregar ${esc(n)}" ${agot(t+n)?'disabled':''}>+</button></div>`;
  let h=`<div class="acts"><button data-a="back">← Mesas</button></div><h2>${lugar(m)}</h2>`;
  if(m!=='L')h+=`<div class="ops"><button data-a="ll" data-v="0" class="${ll?'':'on'}">En mesa</button><button data-a="ll" data-v="1" class="${ll?'on':''}">Para llevar (+${sol(c.rec)})</button></div>`;
- h+=`<p class="mut">1. Entrada</p>${chips(c.entradas,'se',sel.e,'E:')}<p class="mut">2. Fondo · Menú ${sol(c.pm+x)}</p>${chips(c.fondos,'sf',sel.f,'F:')}`;
+ h+=`<p class="mut">1. Entrada</p>${chips(c.entradas,'se',sel.e,'E:')}<div class="ops"><button data-a="sin" class="${sel.e===''?'on':''}">Sin entrada (solo segundo)</button></div><p class="mut">2. Fondo · ${sel.e===''?'Solo segundo '+sol(c.ps+x):'Menú '+sol(c.pm+x)}</p>${chips(c.fondos,'sf',sel.f,'F:')}`;
  if(c.promos.length)h+=`<p class="mut">o Promoción ${sol(c.pp+x)}</p>${chips(c.promos,'sp',sel.p,'P:')}`;
  if(c.guarn.length)h+=`<p class="mut">3. Cambios (opcional)</p><div class="ops">${c.guarn.map((n,i)=>`<button data-a="gu" data-v="${i}" class="${sel.g===n?'on':''}">Con ${esc(n)}</button>`).join('')}</div>`;
  h+=`<p><input id="cam" aria-label="Otro cambio" placeholder="Otro cambio, ej.: sin frejoles"></p><button class="pri" data-a="menuadd">Agregar menú</button><h2>Solo entrada</h2>`;
@@ -183,7 +183,7 @@ function vCarta(){
  const c=S.carta,ls=l=>l.map(q=>q.n+', '+q.p).join('\n');
  const area=(id,t,v)=>`<p><label for="${id}">${t}</label><textarea id="${id}" rows="4">${esc(v)}</textarea></p>`;
  const num=(id,t)=>`<p><label for="${id}">${t}</label><input id="${id}" type="number" min="0" step="0.5" value="${c[id]}"></p>`;
- return '<h2>Editar carta</h2>'+area('entradas','Entradas (una por línea)',c.entradas.join('\n'))+area('fondos','Fondos (uno por línea)',c.fondos.join('\n'))+area('promos','Promociones (una por línea)',c.promos.join('\n'))+area('guarn','Sancochados (uno por línea)',c.guarn.join('\n'))+num('pm','Precio del menú')+num('pp','Precio de la promoción')+num('pe','Precio de entrada sola')+num('rec','Recargo para llevar')+area('platos','Platos extra (nombre, precio)',ls(c.platos))+area('bebidas','Bebidas (nombre, precio)',ls(c.bebidas))+'<button class="pri" data-a="guardar">Guardar carta</button>';
+ return '<h2>Editar carta</h2>'+area('entradas','Entradas (una por línea)',c.entradas.join('\n'))+area('fondos','Fondos (uno por línea)',c.fondos.join('\n'))+area('promos','Promociones (una por línea)',c.promos.join('\n'))+area('guarn','Sancochados (uno por línea)',c.guarn.join('\n'))+num('pm','Precio del menú')+num('ps','Precio de solo segundo (en mesa)')+num('pp','Precio de la promoción')+num('pe','Precio de entrada sola')+num('rec','Recargo para llevar')+area('platos','Platos extra (nombre, precio)',ls(c.platos))+area('bebidas','Bebidas (nombre, precio)',ls(c.bebidas))+'<button class="pri" data-a="guardar">Guardar carta</button>';
 }
 function vPersonal(){
  return '<h2>Agregar persona</h2><p><input id="nn" aria-label="Nombre" placeholder="Nombre"></p><p><input id="nu" aria-label="Usuario" placeholder="Usuario (ej.: juan)" autocapitalize="none"></p><p><input id="np" aria-label="Contraseña" placeholder="Contraseña (mínimo 6)" autocomplete="off"></p><p><select id="nr" aria-label="Función"><option value="mozo">Mozo</option><option value="cocina">Cocina</option></select></p><button class="pri" data-a="crear">Crear usuario</button><h2>Equipo</h2>'+(S.personal.map(p=>`<div class="row"><span>${esc(p.nombre)}<br><span class="mut">${esc(p.usuario)} · ${esc(p.rol)}${p.activo?'':' · bloqueado'}</span></span><button data-a="activo" data-v="${p.id}">${p.activo?'Bloquear':'Activar'}</button></div>`).join('')||'<p class="mut">Aún no hay mozos.</p>');
@@ -201,6 +201,7 @@ function agrupar(items){
  for(const i of items){const c=i.c-i.env;if(c<1)continue;
   const llv=i.n.endsWith(' (para llevar)')?' (para llevar)':'';
   if(i.k.length>1){add('ENTRADAS',i.k[0].slice(2)+llv,c);add('SEGUNDOS',i.k[1].slice(2)+(i.cambio||'')+llv,c)}
+  else if(i.k[0][0]==='F')add('SEGUNDOS',i.k[0].slice(2)+(i.cambio||'')+llv+' (sin entrada)',c);
   else if(i.k[0][0]==='E')add('ENTRADAS',i.n.replace('Solo entrada: ',''),c);
   else add(i.beb?'BEBIDAS':'PLATOS EXTRA',i.n,c)}
  return Object.entries(g).map(([t,o])=>t+'\n'+Object.entries(o).map(([n,c])=>c+' x '+n).join('\n')).join('\n\n');
@@ -217,13 +218,16 @@ async function accion(a,v,prev){
  if(a==='back'){m=null;return}
  if(a==='ll'){sel.ll=v==='1';return}
  if(a==='se'){sel.e=c.entradas[v];return}
+ if(a==='sin'){sel.e='';sel.p=null;return}
  if(a==='sf'){sel.f=c.fondos[v];sel.p=null;return}
  if(a==='sp'){sel.p=c.promos[v];sel.f=null;return}
  if(a==='gu'){sel.g=sel.g===c.guarn[v]?null:c.guarn[v];return}
  if(a==='menuadd'){
-  if(!sel.e||!(sel.f||sel.p))throw err('Elige una entrada y un plato.');
+  const solo=sel.e==='';
+  if(solo&&!sel.f)throw err('Elige el segundo.');
+  if(!solo&&(!sel.e||!(sel.f||sel.p)))throw err('Elige una entrada (o Sin entrada) y un plato.');
   const pr=!!sel.p,plato=pr?sel.p:sel.f,ch=[val('cam'),sel.g?'con '+sel.g:''].filter(Boolean).join(', '),cambio=ch?' ['+ch+']':'';
-  const n=(pr?'Promo: ':'Menú: ')+sel.e+' + '+plato+cambio+suf,p=(pr?c.pp:c.pm)+rec,k=['E:'+sel.e,(pr?'P:':'F:')+plato];
+  const n=(solo?'Solo segundo: ':(pr?'Promo: ':'Menú: ')+sel.e+' + ')+plato+cambio+suf,p=(solo?c.ps:pr?c.pp:c.pm)+rec,k=solo?['F:'+plato]:['E:'+sel.e,(pr?'P:':'F:')+plato];
   await enMesa(m,o=>{let i=o.items.find(i=>i.n===n&&i.p===p);if(!i)o.items.push(i={n,p,k,cambio,c:0,env:0});i.c++});
   sel={ll:sel.ll};const e=document.getElementById('cam');if(e)e.value='';aviso('Agregado');return}
  if(a==='ent')return poner('Solo entrada: '+c.entradas[v]+suf,c.pe,['E:'+c.entradas[v]]);
@@ -276,8 +280,8 @@ async function accion(a,v,prev){
  if(a==='guardar'){
   const lines=id=>val(id).split('\n').map(l=>l.trim()).filter(Boolean);
   const pares=id=>lines(id).map(l=>{const r=l.match(/^(.*\S)\s*,\s*(\d+(?:\.\d+)?)$/);return r&&{n:r[1],p:+r[2]}});
-  const n={entradas:lines('entradas'),fondos:lines('fondos'),promos:lines('promos'),guarn:lines('guarn'),pm:+val('pm'),pp:+val('pp'),pe:+val('pe'),rec:+val('rec'),platos:pares('platos'),bebidas:pares('bebidas')};
-  if(!n.entradas.length||!n.fondos.length||!(n.pm>0&&n.pp>0&&n.pe>0&&n.rec>=0)||n.platos.includes(null)||n.bebidas.includes(null))throw err('Revisa precios y líneas como: Ceviche, 15');
+  const n={entradas:lines('entradas'),fondos:lines('fondos'),promos:lines('promos'),guarn:lines('guarn'),pm:+val('pm'),ps:+val('ps'),pp:+val('pp'),pe:+val('pe'),rec:+val('rec'),platos:pares('platos'),bebidas:pares('bebidas')};
+  if(!n.entradas.length||!n.fondos.length||!(n.pm>0&&n.ps>0&&n.pp>0&&n.pe>0&&n.rec>=0)||n.platos.includes(null)||n.bebidas.includes(null))throw err('Revisa precios y líneas como: Ceviche, 15');
   await setDoc(doc(db,'config','carta'),n);aviso('Carta guardada');return}
  if(a==='activo'){const p=S.personal.find(p=>p.id===v);return updateDoc(doc(db,'personal',v),{activo:!p.activo})}
  if(a==='crear'){
