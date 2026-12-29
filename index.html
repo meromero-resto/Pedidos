@@ -83,7 +83,7 @@ function escuchar(){
  const lista=s=>s.docs.map(d=>({id:d.id,...d.data()}));
  oir(doc(db,'config','carta'),d=>{S.carta=d.exists()?{...DEF,...d.data()}:DEF;sel={};pintar()});
  oir(doc(db,'config','agot'),d=>{S.agot=d.exists()?d.data():{d:'',l:[]};pintar()});
- oir(query(collection(db,'comandas'),where('estado','in',['pendiente','listo'])),s=>{
+ oir(query(collection(db,'comandas'),where('estado','in',['pendiente','listo','bebidas'])),s=>{
   S.com=lista(s).sort((a,b)=>a.creado-b.creado);
   const quiero=yo.rol==='cocina'?'pendiente':'listo';
   const ids=S.com.filter(c=>c.estado===quiero&&(yo.rol!=='mozo'||c.uid===yo.uid)).map(c=>c.id);
@@ -135,8 +135,9 @@ function pintar(){
 
 function vMesas(){
  const listos=S.com.filter(c=>c.estado==='listo');
+ const porServir=S.com.filter(c=>c.estado==='bebidas').map(c=>`<div class="box tarde"><b>🥤 SERVIR BEBIDAS · ${esc(c.lugar)}</b> (${esc(c.mozo)})\n${esc(c.beb.map(x=>x.c+' x '+x.n).join('\n'))}<div class="acts"><button class="pri" data-a="entregado" data-v="${c.id}">Servidas</button></div></div>`).join('');
  if(!m){
-  let h=listos.map(c=>`<div class="box ready"><b>LISTO · ${esc(c.lugar)}</b> (${esc(c.mozo)})\n${esc(c.texto)}<div class="acts"><button class="pri" data-a="entregado" data-v="${c.id}">Entregado</button></div></div>`).join('');
+  let h=porServir+listos.map(c=>`<div class="box ready"><b>LISTO · ${esc(c.lugar)}</b> (${esc(c.mozo)})\n${esc(c.texto)}<div class="acts"><button class="pri" data-a="entregado" data-v="${c.id}">Entregado</button></div></div>`).join('');
   h+='<div class="mesas">';
   for(const id of [...Array(13)].map((_,i)=>String(i+1)).concat('L')){const o=S.mesas[id],b=o&&o.items.length;h+=`<button data-a="m" data-v="${id}" class="${b?'busy':''}">${id==='L'?'🥡':id}<small>${b?sol(total(o)):id==='L'?'Para llevar':'libre'}</small></button>`}
   return h+'</div>';
@@ -144,7 +145,7 @@ function vMesas(){
  const o=S.mesas[m]||{items:[]},c=S.carta,ll=m==='L'||sel.ll,x=ll?c.rec:0;
  const chips=(l,a,s,t)=>'<div class="ops">'+l.map((n,i)=>`<button data-a="${a}" data-v="${i}" class="${s===n?'on':''}" ${agot(t+n)?'disabled':''}>${esc(n)}</button>`).join('')+'</div>';
  const fila=(n,p,a,i,t)=>`<div class="row"><span>${esc(n)} <span class="mut">${sol(p)}</span></span><button class="pri" data-a="${a}" data-v="${i}" aria-label="Agregar ${esc(n)}" ${agot(t+n)?'disabled':''}>+</button></div>`;
- let h=`<div class="acts"><button data-a="back">← Mesas</button></div><h2>${lugar(m)}</h2>`;
+ let h=porServir+`<div class="acts"><button data-a="back">← Mesas</button></div><h2>${lugar(m)}</h2>`;
  if(o.items.length){h+=`<button data-a="mover">${sel.mover?'Cancelar cambio':'Cambiar de mesa'}</button>`;
   if(sel.mover)h+='<p class="mut">¿A dónde pasa? Si está ocupada, se juntan las cuentas.</p><div class="ops">'+[...Array(13)].map((_,i)=>String(i+1)).concat('L').filter(id=>id!==m).map(id=>{const oc=S.mesas[id]?.items.length;return `<button data-a="ir" data-v="${id}" class="${oc?'busy':''}">${ask==='ir:'+id?'Juntar con ':''}${lugar(id)}</button>`}).join('')+'</div>'}
  if(m!=='L')h+=`<div class="ops"><button data-a="ll" data-v="0" class="${ll?'':'on'}">En mesa</button><button data-a="ll" data-v="1" class="${ll?'on':''}">Para llevar (+${sol(c.rec)})</button></div>`;
@@ -172,7 +173,7 @@ function vMesas(){
  const pend=o.items.some(i=>i.c>i.env);
  o.items.forEach((i,k)=>h+=`<div class="row"><span>${i.c} × ${esc(i.n)}<br><span class="mut">${i.c>i.env?'falta enviar '+(i.c-i.env):'enviado'}</span></span><button data-a="del" data-v="${k}" aria-label="Quitar uno">−</button></div>`);
  h+=`<p><input id="nota" aria-label="Nota para cocina" placeholder="Nota para cocina"></p><p class="total">${sol(total(o))}</p>`;
- if(pend)h+='<button class="pri" data-a="enviar">Enviar a cocina</button>';
+ if(pend)h+=`<button class="pri" data-a="enviar">${o.items.every(i=>i.c<=i.env||esBebida(i))?'Anotar bebidas (no van a cocina)':'Enviar a cocina'}</button>`;
  const b=(k,t)=>`<button data-a="pay" data-v="${k}">${ask===k?'Confirmar '+k+(pend?' (hay sin enviar)':''):t}</button>`;
  const conf=(k,t)=>`<button data-a="pay" data-v="${k}">${ask===k?'Confirmar '+k+(pend?' (hay sin enviar)':''):t}</button>`;
  h+=`<h2>Cobrar todo</h2><div class="acts">${conf('Yape','Pagó con Yape')}${conf('Efectivo','Pagó en efectivo')}</div>`;
@@ -259,7 +260,7 @@ const enMesa=(id,fn)=>runTransaction(db,async tx=>{
 const poner=(n,p,k)=>{const b=S.carta.bebidas.some(q=>'B:'+q.n===k[0]);return enMesa(m,o=>{let i=o.items.find(i=>i.n===n&&i.p===p);if(!i)o.items.push(i={n,p,k,c:0,env:0,beb:b});i.c++}).then(()=>aviso('Agregado'))};
 function agrupar(items){
  const g={};const add=(t,n,c)=>{g[t]=g[t]||{};g[t][n]=(g[t][n]||0)+c};
- for(const i of items){const c=i.c-i.env;if(c<1)continue;
+ for(const i of items){const c=i.c-i.env;if(c<1||esBebida(i))continue;
   const llv=i.n.endsWith(' (para llevar)')?' (para llevar)':'';
   if(i.k.length>1){add('ENTRADAS',i.k[0].slice(2)+llv,c);add('SEGUNDOS',i.k[1].slice(2)+(i.cambio||'')+llv,c)}
   else if(i.k[0][0]==='F')add('SEGUNDOS',i.k[0].slice(2)+(i.cambio||'')+llv+' (sin entrada)',c);
@@ -268,6 +269,7 @@ function agrupar(items){
  return Object.entries(g).map(([t,o])=>t+'\n'+Object.entries(o).map(([n,c])=>c+' x '+n).join('\n')).join('\n\n');
 }
 // Platos que la cocina debe preparar (sin bebidas); "m" cuenta los que llevan cambios
+const esBebida=i=>i.k[0][0]==='B';
 const porPreparar=(items,cant)=>items.flatMap(i=>{const c=cant(i);return c<1?[]:i.k.filter(k=>k[0]!=='B').map(k=>({k,c,m:i.cambio&&k[0]!=='E'?c:0}))});
 const comanda=(texto,anula,platos)=>({platos,lugar:lugar(m),texto,anula,estado:'pendiente',mozo:yo.nombre,uid:yo.uid,hora:hora(),creado:Date.now()});
 const val=id=>document.getElementById(id)?.value.trim()||'';
@@ -297,15 +299,21 @@ async function accion(a,v,prev){
  if(a==='plato')return poner(c.platos[v].n+suf,c.platos[v].p+rec,['X:'+c.platos[v].n]);
  if(a==='beb')return poner(c.bebidas[v].n+suf,c.bebidas[v].p,['B:'+c.bebidas[v].n]);
  if(a==='del')return enMesa(m,(o,tx)=>{const i=o.items[v];if(!i)return;
-  if(i.c<=i.env){tx.set(doc(collection(db,'comandas')),comanda('1 x '+i.n,true,porPreparar([i],()=>1)));i.env--}
+  if(i.c<=i.env){
+   // Si la bebida anulada aún no se sirvió, se quita del recordatorio
+   const r=esBebida(i)&&S.com.find(c=>c.estado==='bebidas'&&c.lugar===lugar(m)&&c.beb.some(x=>x.n===i.n));
+   if(r){const beb=r.beb.map(x=>x.n===i.n?{n:x.n,c:x.c-1}:x).filter(x=>x.c>0);tx.update(doc(db,'comandas',r.id),beb.length?{beb}:{estado:'entregado'})}
+   if(!esBebida(i))tx.set(doc(collection(db,'comandas')),comanda('1 x '+i.n,true,porPreparar([i],()=>1)));i.env--}
   i.c--;if(!i.c)o.items.splice(v,1)});
- if(a==='enviar'){const nota=val('nota');
+ if(a==='enviar'){const nota=val('nota');let comida=false,hayBebidas=false;
   await enMesa(m,(o,tx)=>{
    const falta=o.items.filter(i=>i.c>i.env);if(!falta.length)return;
+   const beb=falta.filter(esBebida).map(i=>({n:i.n,c:i.c-i.env}));hayBebidas=beb.length>0;comida=!falta.every(esBebida);
+   if(hayBebidas)tx.set(doc(collection(db,'comandas')),{beb,lugar:lugar(m),texto:'',estado:'bebidas',mozo:yo.nombre,uid:yo.uid,hora:hora(),creado:Date.now()});
    const no=falta.flatMap(i=>i.k).find(agot);if(no)throw err('Se acabó '+no.slice(2)+'. Quítalo del pedido.');
-   tx.set(doc(collection(db,'comandas')),comanda(agrupar(o.items)+(nota?'\n\nNota: '+nota:''),false,porPreparar(o.items,i=>i.c-i.env)));
+   if(comida)tx.set(doc(collection(db,'comandas')),comanda(agrupar(o.items)+(nota?'\n\nNota: '+nota:''),false,porPreparar(o.items,i=>i.c-i.env)));
    o.items.forEach(i=>i.env=i.c)});
-  const e=document.getElementById('nota');if(e)e.value='';aviso('Enviado a cocina');return}
+  const e=document.getElementById('nota');if(e&&comida)e.value='';aviso((comida?'Enviado a cocina. ':'')+(hayBebidas?'Sirve las bebidas.':''));scrollTo(0,0);return}
  if(a==='listo'){const x=S.com.find(c=>c.id===v);if(x?.anula)return anular(x);return updateDoc(doc(db,'comandas',v),{estado:'listo'})}
  if(a==='entregado')return updateDoc(doc(db,'comandas',v),{estado:'entregado'});
  if(a==='pay'||a==='fiar'){
