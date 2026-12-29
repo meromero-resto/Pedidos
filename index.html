@@ -148,11 +148,21 @@ function vMesas(){
  if(o.items.length){h+=`<button data-a="mover">${sel.mover?'Cancelar cambio':'Cambiar de mesa'}</button>`;
   if(sel.mover)h+='<p class="mut">¿A dónde pasa? Si está ocupada, se juntan las cuentas.</p><div class="ops">'+[...Array(13)].map((_,i)=>String(i+1)).concat('L').filter(id=>id!==m).map(id=>{const oc=S.mesas[id]?.items.length;return `<button data-a="ir" data-v="${id}" class="${oc?'busy':''}">${ask==='ir:'+id?'Juntar con ':''}${lugar(id)}</button>`}).join('')+'</div>'}
  if(m!=='L')h+=`<div class="ops"><button data-a="ll" data-v="0" class="${ll?'':'on'}">En mesa</button><button data-a="ll" data-v="1" class="${ll?'on':''}">Para llevar (+${sol(c.rec)})</button></div>`;
- h+=`<p class="mut">1. Entrada</p>${chips(c.entradas,'se',sel.e,'E:')}<div class="ops"><button data-a="sin" class="${sel.e===''?'on':''}">Sin entrada (solo segundo)</button></div><p class="mut">2. Fondo · ${sel.e===''?'Solo segundo '+sol(c.ps+x):'Menú '+sol(c.pm+x)}</p>${chips(c.fondos,'sf',sel.f,'F:')}`;
- if(c.promos.length)h+=`<p class="mut">o Promoción ${sol(c.pp+x)}</p>${chips(c.promos,'sp',sel.p,'P:')}`;
- if(c.guarn.length)h+=`<p class="mut">3. Cambios (opcional)</p><div class="ops">${c.guarn.map((n,i)=>`<button data-a="gu" data-v="${i}" class="${sel.g===n?'on':''}">Con ${esc(n)}</button>`).join('')}</div>`;
- h+=`<p><input id="cam" aria-label="Otro cambio" placeholder="Otro cambio, ej.: sin frejoles"></p><button class="pri" data-a="menuadd">Agregar menú</button><h2>Solo entrada</h2>`;
- c.entradas.forEach((n,i)=>h+=fila(n,c.pe,'ent',i,'E:'));
+ const ent=sel.ent||{},seg=sel.seg||[];
+ const cuenta=(l,a,t,n_)=>'<div class="ops">'+l.map((n,i)=>{const q=n_(n);return `<button data-a="${a}" data-v="${i}" class="${q?'on':''}" ${agot(t+n)?'disabled':''}>${esc(n)}${q?' × '+q:''}</button>`}).join('')+'</div>';
+ const nSeg=t=>n=>seg.filter(x=>x.t===t&&x.n===n).length;
+ h+=`<p class="mut">Toca una vez por cada persona.</p><h2>Entradas · sola ${sol(c.pe)}</h2>${cuenta(c.entradas,'se','E:',n=>ent[n]||0)}`;
+ h+=`<h2>Segundos · menú ${sol(c.pm+x)} · solo ${sol(c.ps+x)}</h2>`;
+ h+=`<p class="mut">¿Con cambio? Márcalo y luego toca el segundo.</p>`;
+ if(c.guarn.length)h+=`<div class="ops">${c.guarn.map((n,i)=>`<button data-a="gu" data-v="${i}" class="${sel.g===n?'on':''}">Con ${esc(n)}</button>`).join('')}</div>`;
+ h+=`<p><input id="cam" aria-label="Otro cambio" placeholder="Otro cambio, ej.: sin frejoles"></p>${cuenta(c.fondos,'sf','F:',nSeg('F'))}`;
+ if(c.promos.length)h+=`<p class="mut">Promoción con entrada ${sol(c.pp+x)}</p>${cuenta(c.promos,'sp','P:',nSeg('P'))}`;
+ const L=lineas(rec(c,ll),ll);
+ if(L.length){const quitar={};
+  Object.entries(ent).forEach(([n,q])=>quitar['E|'+n]={t:n,q});
+  seg.forEach((g,i)=>{const k='S|'+g.n+g.cambio;(quitar[k]=quitar[k]||{t:g.n+g.cambio,q:0,i}).q++;quitar[k].i=i});
+  h+='<div class="box">'+Object.entries(quitar).map(([k,o])=>`<div class="row"><span>${o.q} × ${esc(o.t)}</span><button data-a="menos" data-v="${esc(k[0]==='E'?k:'S|'+o.i)}" aria-label="Quitar uno">−</button></div>`).join('');
+  h+=`<b>${resumen(L)}</b></div><div class="acts"><button class="pri" data-a="menuadd">Agregar al pedido · ${sol(L.reduce((t,l)=>t+l.p,0))}</button></div>`}
  if(c.platos.length){h+='<h2>Platos extra</h2>';c.platos.forEach((q,i)=>h+=fila(q.n,q.p+x,'plato',i,'X:'))}
  if(c.bebidas.length){h+='<h2>Bebidas</h2>';c.bebidas.forEach((q,i)=>h+=fila(q.n,q.p,'beb',i,'B:'))}
  h+='<h2>Pedido</h2>';
@@ -201,6 +211,21 @@ function vPersonal(){
  return '<h2>Agregar persona</h2><p><input id="nn" aria-label="Nombre" placeholder="Nombre"></p><p><input id="nu" aria-label="Usuario" placeholder="Usuario (ej.: juan)" autocapitalize="none"></p><p><input id="np" aria-label="Contraseña" placeholder="Contraseña (mínimo 6)" autocomplete="off"></p><p><select id="nr" aria-label="Función"><option value="mozo">Mozo</option><option value="cocina">Cocina</option></select></p><button class="pri" data-a="crear">Crear usuario</button><h2>Equipo</h2>'+(S.personal.map(p=>`<div class="row"><span>${esc(p.nombre)}<br><span class="mut">${esc(p.usuario)} · ${esc(p.rol)}${p.activo?'':' · bloqueado'}</span></span><button data-a="activo" data-v="${p.id}">${p.activo?'Bloquear':'Activar'}</button></div>`).join('')||'<p class="mut">Aún no hay mozos.</p>');
 }
 
+const rec=(c,ll)=>ll?c.rec:0;
+// Junta entradas y segundos en menús. Lo que sobra se cobra como solo entrada o solo segundo
+function lineas(extra,ll){
+ const c=S.carta,suf=ll?' (para llevar)':'',es=Object.entries(sel.ent||{}).flatMap(([n,q])=>Array(q).fill(n));
+ const orden=[...(sel.seg||[])].sort((a,b)=>(a.t==='P'?0:1)-(b.t==='P'?0:1));
+ const L=orden.map(g=>{const e=es.shift(),kf=g.t+':'+g.n;
+  if(e===undefined)return {tipo:g.t==='P'?'falta':'seg',n:'Solo segundo: '+g.n+g.cambio+suf,p:c.ps+extra,k:[kf],cambio:g.cambio};
+  return {tipo:g.t==='P'?'promo':'menu',n:(g.t==='P'?'Promo: ':'Menú: ')+e+' + '+g.n+g.cambio+suf,p:(g.t==='P'?c.pp:c.pm)+extra,k:['E:'+e,kf],cambio:g.cambio}});
+ es.forEach(e=>L.push({tipo:'ent',n:'Solo entrada: '+e+suf,p:c.pe,k:['E:'+e]}));
+ return L;
+}
+function resumen(L){
+ const q=t=>L.filter(l=>l.tipo===t).length;
+ return [['menu','menú'],['promo','promoción'],['seg','solo segundo'],['ent','solo entrada'],['falta','promoción sin entrada (falta marcarla)']].filter(([t])=>q(t)).map(([t,n])=>q(t)+' × '+n).join(' · ');
+}
 const claveItem=i=>i.n+'|'+i.p;
 // Todo cambio de una mesa va en transacción para que dos celulares no se pisen
 const enMesa=(id,fn)=>runTransaction(db,async tx=>{
@@ -230,20 +255,22 @@ async function accion(a,v,prev){
  if(a==='m'){m=v;sel={};scrollTo(0,0);return}
  if(a==='back'){m=null;return}
  if(a==='ll'){sel.ll=v==='1';return}
- if(a==='se'){sel.e=c.entradas[v];return}
- if(a==='sin'){sel.e='';sel.p=null;return}
- if(a==='sf'){sel.f=c.fondos[v];sel.p=null;return}
- if(a==='sp'){sel.p=c.promos[v];sel.f=null;return}
+ if(a==='se'){const n=c.entradas[v];sel.ent=sel.ent||{};sel.ent[n]=(sel.ent[n]||0)+1;return}
+ if(a==='sf'||a==='sp'){
+  const ch=[val('cam'),sel.g?'con '+sel.g:''].filter(Boolean).join(', ');
+  (sel.seg=sel.seg||[]).push({t:a==='sf'?'F':'P',n:(a==='sf'?c.fondos:c.promos)[v],cambio:ch?' ['+ch+']':''});
+  sel.g=null;const e=document.getElementById('cam');if(e)e.value='';return}
+ if(a==='menos'){const [t,...r]=v.split('|'),k=r.join('|');
+  if(t==='E'){if(!--sel.ent[k])delete sel.ent[k]}else sel.seg.splice(+k,1);return}
  if(a==='gu'){sel.g=sel.g===c.guarn[v]?null:c.guarn[v];return}
  if(a==='menuadd'){
-  const solo=sel.e==='';
-  if(solo&&!sel.f)throw err('Elige el segundo.');
-  if(!solo&&(!sel.e||!(sel.f||sel.p)))throw err('Elige una entrada (o Sin entrada) y un plato.');
-  const pr=!!sel.p,plato=pr?sel.p:sel.f,ch=[val('cam'),sel.g?'con '+sel.g:''].filter(Boolean).join(', '),cambio=ch?' ['+ch+']':'';
-  const n=(solo?'Solo segundo: ':(pr?'Promo: ':'Menú: ')+sel.e+' + ')+plato+cambio+suf,p=(solo?c.ps:pr?c.pp:c.pm)+rec,k=solo?['F:'+plato]:['E:'+sel.e,(pr?'P:':'F:')+plato];
-  await enMesa(m,o=>{let i=o.items.find(i=>i.n===n&&i.p===p);if(!i)o.items.push(i={n,p,k,cambio,c:0,env:0});i.c++});
-  sel={ll:sel.ll};const e=document.getElementById('cam');if(e)e.value='';aviso('Agregado');return}
- if(a==='ent')return poner('Solo entrada: '+c.entradas[v]+suf,c.pe,['E:'+c.entradas[v]]);
+  const L=lineas(rec,ll);
+  if(!L.length)return;
+  if(L.some(l=>l.tipo==='falta'))throw err('La promoción va con entrada. Toca una entrada más.');
+  const no=L.flatMap(l=>l.k).find(agot);if(no)throw err('Se acabó '+no.slice(2)+'. Quítalo antes de agregar.');
+  await enMesa(m,o=>{for(const {n,p,k,cambio=''} of L){let i=o.items.find(i=>i.n===n&&i.p===p);if(!i)o.items.push(i={n,p,k,cambio,c:0,env:0});i.c++}});
+  sel={ll:sel.ll};aviso('Agregado al pedido');return}
+ if(['enviar','pay','fiar','mixto','parte','dividir','mover','back'].includes(a)&&(sel.seg?.length||Object.keys(sel.ent||{}).length))throw err('Tienes platos marcados. Toca "Agregar al pedido" o quítalos con −.');
  if(a==='plato')return poner(c.platos[v].n+suf,c.platos[v].p+rec,['X:'+c.platos[v].n]);
  if(a==='beb')return poner(c.bebidas[v].n+suf,c.bebidas[v].p,['B:'+c.bebidas[v].n]);
  if(a==='del')return enMesa(m,(o,tx)=>{const i=o.items[v];if(!i)return;
