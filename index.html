@@ -32,6 +32,8 @@ nav,.ops,.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .total{font-size:1.5rem;font-weight:800}
 #aviso{position:sticky;top:0;background:var(--busy);color:var(--busyfg);border-radius:10px;padding:8px 12px;font-weight:700;z-index:2}
 #aviso:empty{display:none}
+.barra{position:sticky;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:10px 0 calc(10px + env(safe-area-inset-bottom,0px));margin-top:16px}
+.barra button{width:100%;min-height:54px;font-size:1.1rem}
 </style>
 </head>
 <body>
@@ -127,6 +129,7 @@ function pintar(){
  const y=scrollY, fid=foco?.id, pos=foco?.selectionStart;
  let h=`<h1>Pedidos Mero Mero</h1><div class="mut">${esc(yo.nombre)} · ${esc(yo.rol)}</div><nav>${tabs.map(([v,t])=>`<button data-a="v" data-v="${v}" class="${view===v?'on':''}">${t}</button>`).join('')}<button data-a="salir">Salir</button>${audio?'':'<button data-a="son">🔔 Activar sonido</button>'}</nav>`;
  h+=({mesas:vMesas,cocina:vCocina,agot:vAgot,fiados:vFiados,caja:vCaja,carta:vCarta,personal:vPersonal})[view]();
+ if(view==='mesas'&&m)h+=barra();
  $.innerHTML=h;$.dataset.view=view+m;
  for(const id in guardado){const e=document.getElementById(id);if(e)e.value=guardado[id]}
  if(fid){const e=document.getElementById(fid);if(e){e.focus();try{e.setSelectionRange(pos,pos)}catch(x){}}}
@@ -165,7 +168,7 @@ function vMesas(){
   h+='<div class="box"><div class="mut">¿Alguien quiere cambios? Toca ✏️ en su plato.</div>'+Object.entries(quitar).map(([k,o])=>{const esSeg=k[0]==='S';return `<div class="row"><span>${o.q} × ${esc(o.t)}</span>${esSeg?`<button data-a="editar" data-v="${o.i}" aria-label="Cambiar un plato">✏️</button>`:''}<button data-a="menos" data-v="${esc(esSeg?'S|'+o.i:k)}" aria-label="Quitar uno">−</button></div>`}).join('');
   if(sel.edit!=null&&seg[sel.edit])h+=`<p><b>Cambios para 1 × ${esc(seg[sel.edit].n)}</b></p>`+panel(seg[sel.edit],sel.edit);
   sel.opciones=opciones;
-  h+=`<b>${resumen(L)}</b></div><div class="acts"><button class="pri" data-a="menuadd">Agregar al pedido · ${sol(L.reduce((t,l)=>t+l.p,0))}</button></div>`}
+  h+=`<b>${resumen(L)}</b></div>`}
  if(c.platos.length){h+='<h2>Platos extra</h2>';c.platos.forEach((q,i)=>h+=fila(q.n,q.p+x,'plato',i,'X:'))}
  if(c.bebidas.length){h+='<h2>Bebidas</h2>';c.bebidas.forEach((q,i)=>h+=fila(q.n,q.p,'beb',i,'B:'))}
  h+='<h2>Pedido</h2>';
@@ -173,7 +176,6 @@ function vMesas(){
  const pend=o.items.some(i=>i.c>i.env);
  o.items.forEach((i,k)=>h+=`<div class="row"><span>${i.c} × ${esc(i.n)}<br><span class="mut">${i.c>i.env?'falta enviar '+(i.c-i.env):'enviado'}</span></span><button data-a="del" data-v="${k}" aria-label="Quitar uno">−</button></div>`);
  h+=`<p><input id="nota" aria-label="Nota para cocina" placeholder="Nota para cocina"></p><p class="total">${sol(total(o))}</p>`;
- if(pend)h+=`<button class="pri" data-a="enviar">${o.items.every(i=>i.c<=i.env||esBebida(i))?'Anotar bebidas (no van a cocina)':'Enviar a cocina'}</button>`;
  const b=(k,t)=>`<button data-a="pay" data-v="${k}">${ask===k?'Confirmar '+k+(pend?' (hay sin enviar)':''):t}</button>`;
  const conf=(k,t)=>`<button data-a="pay" data-v="${k}">${ask===k?'Confirmar '+k+(pend?' (hay sin enviar)':''):t}</button>`;
  h+=`<h2>Cobrar todo</h2><div class="acts">${conf('Yape','Pagó con Yape')}${conf('Efectivo','Pagó en efectivo')}</div>`;
@@ -187,6 +189,14 @@ function vMesas(){
  }
  h+=`<h2>Fiado</h2><p><input id="fn" aria-label="Nombre del cliente" placeholder="Nombre del cliente"></p><p><select id="fp" aria-label="Cuándo paga"><option>Hoy</option><option>Fin de semana</option><option>Fin de mes</option></select></p><button data-a="fiar">Anotar como fiado</button>`;
  return h;
+}
+// Botón siempre a la vista: primero agregar lo marcado y luego enviarlo
+function barra(){
+ const c=S.carta,ll=m==='L'||sel.ll,L=lineas(rec(c,ll),ll),items=S.mesas[m]?.items||[];
+ const boton=(a,t)=>`<div class="barra"><button class="pri" data-a="${a}">${t}</button></div>`;
+ if(L.length)return boton('menuadd','Agregar al pedido · '+sol(L.reduce((t,l)=>t+l.p,0)));
+ if(!items.some(i=>i.c>i.env))return '';
+ return boton('enviar',items.every(i=>i.c<=i.env||esBebida(i))?'Anotar bebidas (no van a cocina)':'Enviar a cocina');
 }
 const TARDE=15;
 function totales(p){
