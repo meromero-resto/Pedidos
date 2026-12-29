@@ -27,7 +27,7 @@ nav,.ops,.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .row{display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 .row>span{flex:1;min-width:0;overflow-wrap:anywhere}
 .box{background:var(--card);border:2px solid var(--line);border-radius:12px;padding:12px;margin-top:10px;white-space:pre-wrap;overflow-wrap:anywhere}
-.box.ready{border-color:var(--acc)}.box.bad{border-color:var(--bad)}
+.box.tarde{border-color:var(--bad);border-width:4px}.tarde .espera{color:var(--bad);font-weight:800}.box.ready{border-color:var(--acc)}.box.bad{border-color:var(--bad)}
 .mut{color:var(--mut);font-size:.9rem}
 .total{font-size:1.5rem;font-weight:800}
 #aviso{position:sticky;top:0;background:var(--busy);color:var(--busyfg);border-radius:10px;padding:8px 12px;font-weight:700;z-index:2}
@@ -145,6 +145,8 @@ function vMesas(){
  const chips=(l,a,s,t)=>'<div class="ops">'+l.map((n,i)=>`<button data-a="${a}" data-v="${i}" class="${s===n?'on':''}" ${agot(t+n)?'disabled':''}>${esc(n)}</button>`).join('')+'</div>';
  const fila=(n,p,a,i,t)=>`<div class="row"><span>${esc(n)} <span class="mut">${sol(p)}</span></span><button class="pri" data-a="${a}" data-v="${i}" aria-label="Agregar ${esc(n)}" ${agot(t+n)?'disabled':''}>+</button></div>`;
  let h=`<div class="acts"><button data-a="back">← Mesas</button></div><h2>${lugar(m)}</h2>`;
+ if(o.items.length){h+=`<button data-a="mover">${sel.mover?'Cancelar cambio':'Cambiar de mesa'}</button>`;
+  if(sel.mover)h+='<p class="mut">¿A dónde pasa? Si está ocupada, se juntan las cuentas.</p><div class="ops">'+[...Array(13)].map((_,i)=>String(i+1)).concat('L').filter(id=>id!==m).map(id=>{const oc=S.mesas[id]?.items.length;return `<button data-a="ir" data-v="${id}" class="${oc?'busy':''}">${ask==='ir:'+id?'Juntar con ':''}${lugar(id)}</button>`}).join('')+'</div>'}
  if(m!=='L')h+=`<div class="ops"><button data-a="ll" data-v="0" class="${ll?'':'on'}">En mesa</button><button data-a="ll" data-v="1" class="${ll?'on':''}">Para llevar (+${sol(c.rec)})</button></div>`;
  h+=`<p class="mut">1. Entrada</p>${chips(c.entradas,'se',sel.e,'E:')}<div class="ops"><button data-a="sin" class="${sel.e===''?'on':''}">Sin entrada (solo segundo)</button></div><p class="mut">2. Fondo · ${sel.e===''?'Solo segundo '+sol(c.ps+x):'Menú '+sol(c.pm+x)}</p>${chips(c.fondos,'sf',sel.f,'F:')}`;
  if(c.promos.length)h+=`<p class="mut">o Promoción ${sol(c.pp+x)}</p>${chips(c.promos,'sp',sel.p,'P:')}`;
@@ -160,13 +162,23 @@ function vMesas(){
  h+=`<p><input id="nota" aria-label="Nota para cocina" placeholder="Nota para cocina"></p><p class="total">${sol(total(o))}</p>`;
  if(pend)h+='<button class="pri" data-a="enviar">Enviar a cocina</button>';
  const b=(k,t)=>`<button data-a="pay" data-v="${k}">${ask===k?'Confirmar '+k+(pend?' (hay sin enviar)':''):t}</button>`;
- h+=`<h2>Cobrar</h2><div class="acts">${b('Yape','Pagó con Yape')}${b('Efectivo','Pagó en efectivo')}</div>`;
+ const conf=(k,t)=>`<button data-a="pay" data-v="${k}">${ask===k?'Confirmar '+k+(pend?' (hay sin enviar)':''):t}</button>`;
+ h+=`<h2>Cobrar todo</h2><div class="acts">${conf('Yape','Pagó con Yape')}${conf('Efectivo','Pagó en efectivo')}</div>`;
+ h+=`<p><label for="my">Parte en Yape y parte en efectivo: ¿cuánto fue por Yape?</label><input id="my" type="number" inputmode="decimal" min="0" step="0.5"></p><button data-a="mixto">${ask==='mixto'?'Confirmar pago mixto':'Cobrar mixto'}</button>`;
+ h+=`<h2>Cada uno paga lo suyo</h2><button data-a="dividir">${sel.div?'Cancelar división':'Dividir cuenta'}</button>`;
+ if(sel.div){
+  if(pend)h+='<p class="mut">Primero envía a cocina lo que falta.</p>';
+  else{o.items.forEach((i,k)=>{const q=Math.min(sel.div[claveItem(i)]||0,i.c);h+=`<div class="row"><span>${esc(i.n)}<br><span class="mut">${sol(i.p)} · paga ${q} de ${i.c}</span></span><button data-a="dm" data-v="${k}" aria-label="Uno menos">−</button><button class="pri" data-a="dp" data-v="${k}" aria-label="Uno más">+</button></div>`});
+   const parte=o.items.reduce((t,i)=>t+i.p*Math.min(sel.div[claveItem(i)]||0,i.c),0);
+   h+=`<p class="total">Esta persona: ${sol(parte)}</p><div class="acts">${['Yape','Efectivo'].map(t=>`<button data-a="parte" data-v="${t}">${ask==='parte:'+t?'Confirmar '+t:'Paga con '+t}</button>`).join('')}</div>`}
+ }
  h+=`<h2>Fiado</h2><p><input id="fn" aria-label="Nombre del cliente" placeholder="Nombre del cliente"></p><p><select id="fp" aria-label="Cuándo paga"><option>Hoy</option><option>Fin de semana</option><option>Fin de mes</option></select></p><button data-a="fiar">Anotar como fiado</button>`;
  return h;
 }
+const TARDE=15;
 function vCocina(){
  const p=S.com.filter(c=>c.estado==='pendiente');
- return `<h2>Por preparar (${p.length})</h2>`+(p.map(c=>`<div class="box ${c.anula?'bad':''}"><b>${c.anula?'ANULAR · ':''}${esc(c.lugar)}</b> · ${esc(c.hora)} · ${esc(c.mozo)}\n${esc(c.texto)}<div class="acts"><button class="pri" data-a="listo" data-v="${c.id}">${c.anula?'Entendido':'Listo'}</button></div></div>`).join('')||'<p class="mut">No hay pedidos pendientes.</p>');
+ return `<h2>Por preparar (${p.length})</h2>`+(p.map(c=>{const min=Math.max(0,Math.floor((Date.now()-c.creado)/60000));return `<div class="box ${c.anula?'bad':''} ${min>=TARDE&&!c.anula?'tarde':''}"><b>${c.anula?'ANULAR · ':''}${esc(c.lugar)}</b>${c.antes?' (antes '+esc(c.antes)+')':''} · ${esc(c.hora)} · ${esc(c.mozo)}\n<span class="espera">${min<1?'recién llegado':'esperando '+min+' min'}</span>\n${esc(c.texto)}<div class="acts"><button class="pri" data-a="listo" data-v="${c.id}">${c.anula?'Entendido':'Listo'}</button></div></div>`}).join('')||'<p class="mut">No hay pedidos pendientes.</p>');
 }
 const claves=c=>[...c.entradas.map(n=>['E:',n]),...c.fondos.map(n=>['F:',n]),...c.promos.map(n=>['P:',n]),...c.platos.map(q=>['X:',q.n]),...c.bebidas.map(q=>['B:',q.n])];
 function vAgot(){
@@ -189,6 +201,7 @@ function vPersonal(){
  return '<h2>Agregar persona</h2><p><input id="nn" aria-label="Nombre" placeholder="Nombre"></p><p><input id="nu" aria-label="Usuario" placeholder="Usuario (ej.: juan)" autocapitalize="none"></p><p><input id="np" aria-label="Contraseña" placeholder="Contraseña (mínimo 6)" autocomplete="off"></p><p><select id="nr" aria-label="Función"><option value="mozo">Mozo</option><option value="cocina">Cocina</option></select></p><button class="pri" data-a="crear">Crear usuario</button><h2>Equipo</h2>'+(S.personal.map(p=>`<div class="row"><span>${esc(p.nombre)}<br><span class="mut">${esc(p.usuario)} · ${esc(p.rol)}${p.activo?'':' · bloqueado'}</span></span><button data-a="activo" data-v="${p.id}">${p.activo?'Bloquear':'Activar'}</button></div>`).join('')||'<p class="mut">Aún no hay mozos.</p>');
 }
 
+const claveItem=i=>i.n+'|'+i.p;
 // Todo cambio de una mesa va en transacción para que dos celulares no se pisen
 const enMesa=(id,fn)=>runTransaction(db,async tx=>{
  const ref=doc(db,'mesas',id),s=await tx.get(ref),o=s.exists()?s.data():{items:[]};
@@ -257,6 +270,46 @@ async function accion(a,v,prev){
    else tx.set(doc(collection(db,'ventas')),{...base,t:v,h:hora(),lugar:lugar(id)});
    tx.delete(ref)});
   m=null;aviso(a==='fiar'?'Fiado anotado':'Cobro registrado');scrollTo(0,0);return}
+ if(a==='mover'){sel.mover=!sel.mover;return}
+ if(a==='dividir'){sel.div=sel.div?null:{};return}
+ if(a==='dp'||a==='dm'){const i=S.mesas[m]?.items[v];if(!i||!sel.div)return;const k=claveItem(i);sel.div[k]=Math.max(0,Math.min(i.c,(sel.div[k]||0)+(a==='dp'?1:-1)));return}
+ if(a==='ir'){
+  const de=m,oc=S.mesas[v]?.items.length;
+  if(oc&&prev!=='ir:'+v){ask='ir:'+v;return}
+  const pendientes=S.com.filter(x=>x.lugar===lugar(de));
+  await runTransaction(db,async tx=>{
+   const r1=doc(db,'mesas',de),r2=doc(db,'mesas',v),s1=await tx.get(r1),s2=await tx.get(r2);
+   if(!s1.exists())throw err('Esa mesa ya no tiene pedido.');
+   const o=s2.exists()?s2.data():{items:[]};
+   if(s2.exists()&&!oc)throw err(lugar(v)+' acaba de ocuparse. Toca otra vez para juntar.');
+   for(const i of s1.data().items){const j=o.items.find(j=>claveItem(j)===claveItem(i));if(j){j.c+=i.c;j.env+=i.env}else o.items.push(i)}
+   tx.set(r2,o);tx.delete(r1);
+   pendientes.forEach(x=>tx.update(doc(db,'comandas',x.id),{lugar:lugar(v),antes:lugar(de)}))});
+  m=v;sel={};aviso('Pasó a '+lugar(v));scrollTo(0,0);return}
+ if(a==='parte'){
+  if(prev!=='parte:'+v){if(!Object.values(sel.div||{}).some(q=>q>0))throw err('Marca con + lo que paga esta persona.');ask='parte:'+v;return}
+  const id=m,elegido={...sel.div};let queda=0;
+  await runTransaction(db,async tx=>{
+   const ref=doc(db,'mesas',id),s=await tx.get(ref);if(!s.exists())throw err('Esa mesa ya fue cobrada.');
+   const o=s.data(),pagado=[];
+   for(const i of o.items){const q=elegido[claveItem(i)]||0;if(!q)continue;if(q>i.c||i.c>i.env)throw err('La cuenta cambió. Revisa y vuelve a marcar.');pagado.push({...i,c:q});i.c-=q;i.env-=q}
+   if(!pagado.length)throw err('La cuenta cambió. Revisa y vuelve a marcar.');
+   o.items=o.items.filter(i=>i.c>0);queda=o.items.length;
+   tx.set(doc(collection(db,'ventas')),{total:total({items:pagado}),det:detalle({items:pagado}),d:hoy(),h:hora(),t:v,lugar:lugar(id)+' (dividido)',mozo:yo.nombre,creado:Date.now()});
+   if(queda)tx.set(ref,o);else tx.delete(ref)});
+  sel={};if(!queda){m=null;scrollTo(0,0)}aviso(queda?'Parte cobrada':'Cuenta completa cobrada');return}
+ if(a==='mixto'){
+  const y=Number(val('my')),id=m,tot=total(S.mesas[id]||{items:[]});
+  if(!(y>0&&y<tot))throw err('Escribe un monto de Yape mayor que 0 y menor que '+sol(tot)+'.');
+  if(prev!=='mixto'){ask='mixto';aviso('Yape '+sol(y)+' y efectivo '+sol(tot-y));return}
+  await runTransaction(db,async tx=>{
+   const ref=doc(db,'mesas',id),s=await tx.get(ref);if(!s.exists())throw err('Esa mesa ya fue cobrada.');
+   const o=s.data();if(total(o)!==tot)throw err('La cuenta cambió. Revisa el monto.');
+   const base={det:detalle(o),d:hoy(),h:hora(),lugar:lugar(id)+' (mixto)',mozo:yo.nombre,creado:Date.now()};
+   tx.set(doc(collection(db,'ventas')),{...base,t:'Yape',total:y});
+   tx.set(doc(collection(db,'ventas')),{...base,t:'Efectivo',total:Math.round((tot-y)*100)/100});
+   tx.delete(ref)});
+  m=null;aviso('Cobro mixto registrado');scrollTo(0,0);return}
  if(a==='cf'){
   if(prev!==v){ask=v;return}
   const [id,t]=v.split(':');
@@ -308,6 +361,8 @@ $.addEventListener('click',async e=>{
  busy=false;document.activeElement?.blur?.call(document.activeElement);pintar();
 });
 addEventListener('offline',()=>aviso('Sin internet'));
+// El tiempo de espera avanza solo en la pantalla de cocina
+setInterval(()=>{if(yo&&view==='cocina'&&!busy)pintar()},30000);
 // Al cambiar de día se recarga para mostrar la venta del nuevo día
 setInterval(()=>{if(yo&&dia!==hoy())location.reload()},60000);
 </script>
