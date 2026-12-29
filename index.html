@@ -188,9 +188,29 @@ function vMesas(){
  return h;
 }
 const TARDE=15;
+function totales(p){
+ const t={};
+ for(const c of p)for(const x of c.platos||[]){const s=c.anula?-1:1,o=t[x.k]=t[x.k]||{c:0,m:0};o.c+=s*x.c;o.m+=s*x.m}
+ const h=[['Entradas','E'],['Segundos','FP'],['Platos extra','X']].map(([titulo,pre])=>{
+  const l=Object.entries(t).filter(([k,o])=>pre.includes(k[0])&&o.c>0).sort((a,b)=>b[1].c-a[1].c);
+  return l.length?`<div class="mut">${titulo}</div>`+l.map(([k,o])=>`<div><b>${o.c} × ${esc(k.slice(2))}</b>${o.m>0?' <span class="mut">('+Math.min(o.m,o.c)+' con cambios)</span>':''}</div>`).join(''):''}).join('');
+ return h?'<h2>Total por preparar</h2><div class="box" style="white-space:normal">'+h+'</div>':'';
+}
+// Al confirmar una anulación se descuenta del pedido pendiente de esa mesa
+async function anular(a){
+ const quitar=(a.platos||[]).map(x=>({...x}));
+ const cambios=[];
+ for(const c of S.com.filter(c=>c.estado==='pendiente'&&!c.anula&&c.lugar===a.lugar)){
+  let toco=false;
+  const platos=(c.platos||[]).map(x=>{const q=quitar.find(q=>q.k===x.k&&q.c>0);if(!q)return x;const n=Math.min(q.c,x.c),mm=Math.min(q.m,x.m);q.c-=n;q.m-=mm;toco=true;return {k:x.k,c:x.c-n,m:x.m-mm}}).filter(x=>x.c>0);
+  if(toco)cambios.push(updateDoc(doc(db,'comandas',c.id),{platos}));
+ }
+ cambios.push(updateDoc(doc(db,'comandas',a.id),{estado:'entregado'}));
+ await Promise.all(cambios);
+}
 function vCocina(){
  const p=S.com.filter(c=>c.estado==='pendiente');
- return `<h2>Por preparar (${p.length})</h2>`+(p.map(c=>{const min=Math.max(0,Math.floor((Date.now()-c.creado)/60000));return `<div class="box ${c.anula?'bad':''} ${min>=TARDE&&!c.anula?'tarde':''}"><b>${c.anula?'ANULAR · ':''}${esc(c.lugar)}</b>${c.antes?' (antes '+esc(c.antes)+')':''} · ${esc(c.hora)} · ${esc(c.mozo)}\n<span class="espera">${min<1?'recién llegado':'esperando '+min+' min'}</span>\n${esc(c.texto)}<div class="acts"><button class="pri" data-a="listo" data-v="${c.id}">${c.anula?'Entendido':'Listo'}</button></div></div>`}).join('')||'<p class="mut">No hay pedidos pendientes.</p>');
+ return totales(p)+`<h2>Por preparar (${p.length})</h2>`+(p.map(c=>{const min=Math.max(0,Math.floor((Date.now()-c.creado)/60000));return `<div class="box ${c.anula?'bad':''} ${min>=TARDE&&!c.anula?'tarde':''}"><b>${c.anula?'ANULAR · ':''}${esc(c.lugar)}</b>${c.antes?' (antes '+esc(c.antes)+')':''} · ${esc(c.hora)} · ${esc(c.mozo)}\n<span class="espera">${min<1?'recién llegado':'esperando '+min+' min'}</span>\n${esc(c.texto)}<div class="acts"><button class="pri" data-a="listo" data-v="${c.id}">${c.anula?'Entendido':'Listo'}</button></div></div>`}).join('')||'<p class="mut">No hay pedidos pendientes.</p>');
 }
 const claves=c=>[...c.entradas.map(n=>['E:',n]),...c.fondos.map(n=>['F:',n]),...c.promos.map(n=>['P:',n]),...c.platos.map(q=>['X:',q.n]),...c.bebidas.map(q=>['B:',q.n])];
 function vAgot(){
@@ -247,7 +267,9 @@ function agrupar(items){
   else add(i.beb?'BEBIDAS':'PLATOS EXTRA',i.n,c)}
  return Object.entries(g).map(([t,o])=>t+'\n'+Object.entries(o).map(([n,c])=>c+' x '+n).join('\n')).join('\n\n');
 }
-const comanda=(texto,anula)=>({lugar:lugar(m),texto,anula,estado:'pendiente',mozo:yo.nombre,uid:yo.uid,hora:hora(),creado:Date.now()});
+// Platos que la cocina debe preparar (sin bebidas); "m" cuenta los que llevan cambios
+const porPreparar=(items,cant)=>items.flatMap(i=>{const c=cant(i);return c<1?[]:i.k.filter(k=>k[0]!=='B').map(k=>({k,c,m:i.cambio&&k[0]!=='E'?c:0}))});
+const comanda=(texto,anula,platos)=>({platos,lugar:lugar(m),texto,anula,estado:'pendiente',mozo:yo.nombre,uid:yo.uid,hora:hora(),creado:Date.now()});
 const val=id=>document.getElementById(id)?.value.trim()||'';
 
 async function accion(a,v,prev){
@@ -275,16 +297,16 @@ async function accion(a,v,prev){
  if(a==='plato')return poner(c.platos[v].n+suf,c.platos[v].p+rec,['X:'+c.platos[v].n]);
  if(a==='beb')return poner(c.bebidas[v].n+suf,c.bebidas[v].p,['B:'+c.bebidas[v].n]);
  if(a==='del')return enMesa(m,(o,tx)=>{const i=o.items[v];if(!i)return;
-  if(i.c<=i.env){tx.set(doc(collection(db,'comandas')),comanda('1 x '+i.n,true));i.env--}
+  if(i.c<=i.env){tx.set(doc(collection(db,'comandas')),comanda('1 x '+i.n,true,porPreparar([i],()=>1)));i.env--}
   i.c--;if(!i.c)o.items.splice(v,1)});
  if(a==='enviar'){const nota=val('nota');
   await enMesa(m,(o,tx)=>{
    const falta=o.items.filter(i=>i.c>i.env);if(!falta.length)return;
    const no=falta.flatMap(i=>i.k).find(agot);if(no)throw err('Se acabó '+no.slice(2)+'. Quítalo del pedido.');
-   tx.set(doc(collection(db,'comandas')),comanda(agrupar(o.items)+(nota?'\n\nNota: '+nota:''),false));
+   tx.set(doc(collection(db,'comandas')),comanda(agrupar(o.items)+(nota?'\n\nNota: '+nota:''),false,porPreparar(o.items,i=>i.c-i.env)));
    o.items.forEach(i=>i.env=i.c)});
   const e=document.getElementById('nota');if(e)e.value='';aviso('Enviado a cocina');return}
- if(a==='listo')return updateDoc(doc(db,'comandas',v),{estado:'listo'});
+ if(a==='listo'){const x=S.com.find(c=>c.id===v);if(x?.anula)return anular(x);return updateDoc(doc(db,'comandas',v),{estado:'listo'})}
  if(a==='entregado')return updateDoc(doc(db,'comandas',v),{estado:'entregado'});
  if(a==='pay'||a==='fiar'){
   const n=val('fn'),p=val('fp');
